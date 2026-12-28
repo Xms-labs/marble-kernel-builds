@@ -49,6 +49,7 @@ def run_build(cfg: dict[str, Any], *, ksu: bool = True, fetch: bool = False,
 
     def update(phase: str, step: int, kind: str = "start", details: str = "") -> None:
         pct = round(step / total * 100, 1)
+        print(f"[{step}/{total}] {phase}" + (f" — {details}" if details and kind != "failure" else ""), flush=True)
         _write_progress(progress_path, {
             "phase": phase, "running": kind == "start",
             "done": step, "total": total, "percent": pct,
@@ -81,7 +82,7 @@ def run_build(cfg: dict[str, Any], *, ksu: bool = True, fetch: bool = False,
                 cache_dir=cache_dir,
             )
             meta["Compiler"] = compiler
-            update("aosp clang", 1)
+            update("aosp clang", 1, details=compiler)
 
             update("sync kernel", 2)
             kernel.sync_kernel(kernel_src, cfg["kernel_repo"]["url"], cfg["kernel_repo"]["branch"],
@@ -138,7 +139,7 @@ def run_build(cfg: dict[str, Any], *, ksu: bool = True, fetch: bool = False,
             kernel.run_cmd(kernel.kmake_args(cfg["jobs"], ["olddefconfig"]),
                            cwd=kernel_src, env=env, log_file=log)
 
-            update("compile Image", 5)
+            update("compile Image", 5, details=f"-j{cfg['jobs']} (log: {log_path})")
             kernel.run_cmd(kernel.kmake_args(cfg["jobs"], ["Image", "Image.gz", "KALLSYMS_EXTRA_PASS=1"]),
                            cwd=kernel_src, env=env, log_file=log)
 

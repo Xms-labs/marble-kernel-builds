@@ -8,13 +8,18 @@ from pathlib import Path
 
 
 def run_cmd(cmd: list[str], cwd: Path | None = None, env: dict[str, str] | None = None,
-            log_file=None, check: bool = True, input_bytes: bytes | None = None) -> int:
+            log_file=None, check: bool = True, input_bytes: bytes | None = None,
+            echo: bool = False) -> int:
     if input_bytes is not None:
         res = subprocess.run(cmd, cwd=cwd, env=env, input=input_bytes,
                              stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
-        if log_file and res.stdout:
-            log_file.write(res.stdout.decode("utf-8", errors="replace"))
-            log_file.flush()
+        if res.stdout:
+            text = res.stdout.decode("utf-8", errors="replace")
+            if log_file:
+                log_file.write(text)
+                log_file.flush()
+            if echo:
+                print(text, end="", flush=True)
         rc = res.returncode
     else:
         proc = subprocess.Popen(cmd, cwd=cwd, env=env,
@@ -25,6 +30,8 @@ def run_cmd(cmd: list[str], cwd: Path | None = None, env: dict[str, str] | None 
             if log_file:
                 log_file.write(line)
                 log_file.flush()
+            if echo:
+                print(line, end="", flush=True)
         rc = proc.wait()
     if check and rc != 0:
         raise RuntimeError(f"command exited {rc}: {' '.join(cmd)}")
@@ -43,12 +50,16 @@ def sync_kernel(target: Path, url: str, branch: str, fetch: bool = False, log_fi
         if target.exists():
             shutil.rmtree(target)
         target.parent.mkdir(parents=True, exist_ok=True)
-        run_cmd(["git", "clone", "--depth", "1", "-b", branch, url, str(target)], log_file=log_file)
+        print(f"  -> cloning {url} ({branch}) into {target}", flush=True)
+        run_cmd(["git", "clone", "--progress", "--depth", "1", "-b", branch, url, str(target)],
+                log_file=log_file, echo=True)
         return
     if not fetch:
+        print(f"  -> using existing {target} (pass --fetch to pull)", flush=True)
         return
-    run_cmd(["git", "-C", str(target), "fetch", "origin", branch, "--depth", "1"],
-            log_file=log_file, check=False)
+    print(f"  -> fetching origin/{branch} in {target}", flush=True)
+    run_cmd(["git", "-C", str(target), "fetch", "--progress", "origin", branch, "--depth", "1"],
+            log_file=log_file, check=False, echo=True)
     local = subprocess.run(["git", "-C", str(target), "rev-parse", "HEAD"],
                            capture_output=True, text=True).stdout.strip()
     remote = subprocess.run(["git", "-C", str(target), "rev-parse", "FETCH_HEAD"],
