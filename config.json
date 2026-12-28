@@ -1,0 +1,40 @@
+{
+  "device": "marble",
+  "kernel_name": "eriprjkt-xms",
+  "localversion": "-{kernel_name}",
+  "rom_dir": "${HOME}/pos",
+  "clang_version": "clang-r596125",
+  "clang_url": "https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86/+archive/f2a51799e/clang-r596125.tar.gz",
+  "clang_cache": "${ROOT}/Build/toolchain",
+  "toolchain_dir": "${HOME}/pos/prebuilts/clang/host/linux-x86",
+  "workspace": "${ROOT}/Build/ws",
+  "out": "${ROOT}/Build/out",
+  "jobs": "auto",
+  "kernel_repo": {
+    "url": "https://github.com/Xms-labs/android_kernel_xiaomi_marble-6.6.git",
+    "branch": "staging"
+  },
+  "configs": [
+    "gki_defconfig",
+    "vendor/waipio_perf.config",
+    "vendor/addon.config"
+  ],
+  "fallback_extra_config": "vendor/extra.config",
+  "ksu": {
+    "enabled": true,
+    "setup_url": "https://raw.githubusercontent.com/pershoot/KernelSU-Next/refs/heads/dev-susfs/kernel/setup.sh",
+    "branch": "dev-susfs",
+    "susfs_repo": "https://gitlab.com/simonpunk/susfs4ksu",
+    "susfs_branch": "gki-android15-6.6",
+    "manager_patch_url": "https://raw.githubusercontent.com/nekoshirro/platform_build_marble-6.6/refs/heads/main/manager.patch"
+  },
+  "ak3_dir": "",
+  "ak3_repo": {
+    "url": "https://github.com/Xms-labs/AnyKernel3.git",
+    "branch": "master"
+  },
+  "links": {
+    "Kernel": "https://github.com/Xms-labs/android_kernel_xiaomi_marble-6.6",
+    "Device": "https://github.com/Xms-labs/android_device_xiaomi_marble"
+  }
+}
