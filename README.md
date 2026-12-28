@@ -22,7 +22,7 @@ cmake --preset marble -DKERNEL_NAME=eriprjkt-xms -DNO_NOTIFY=ON
 ## Layout
 
 - `CMakeLists.txt` + `CMakePresets.json` — CMake targets & short presets.
-- `config.json` — kernel repo, AOSP Clang (`clang-r596125` + official AOSP tarball fallback for GitHub Actions), KSU/SuSFS URLs, links.
+- `config.json` — kernel repo, AOSP Clang (`clang-r614150` / 23.0.1 + official AOSP tarball fallback for GitHub Actions), KSU/SuSFS URLs, links.
 - `scripts/` — modular Python (`config.py`, `clang.py`, `ksu.py`, `kernel.py`, `pack.py`, `telegram.py`, `cli.py`).
 - `tools/` — statically linked AOSP host prebuilts (`dtc`, `fdtoverlaymerge`, `ufdt_apply_overlay`, `merge_dtbs.py`).
 - `tests/` — unit tests.

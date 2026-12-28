@@ -30,22 +30,24 @@ class BuildTests(unittest.TestCase):
         self.assertEqual(cfg["kernel_name"], "custom-xms")
         self.assertEqual(cfg["localversion"], "-{kernel_name}")
 
-    def test_find_aosp_clang_matches_rom_global_go(self):
+    def test_find_aosp_clang_prefers_configured_version_else_rom_global_go(self):
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)
             tc = root / "clang"
-            for name in ("clang-r510928", "clang-r596125", "clang-r600000"):
+            for name in ("clang-r510928", "clang-r596125", "clang-r614150"):
                 b = tc / name / "bin" / "clang"
                 b.parent.mkdir(parents=True)
-                b.write_text(f"#!/bin/sh\necho 'Android ({name}) clang 22.0'\n")
+                b.write_text(f"#!/bin/sh\necho 'Android ({name}) clang 23.0.1'\n")
                 b.chmod(b.stat().st_mode | stat.S_IXUSR)
             rom = root / "rom"
             gg = rom / "build" / "soong" / "cc" / "config" / "global.go"
             gg.parent.mkdir(parents=True)
             gg.write_text('\tClangDefaultVersion = "clang-r596125"\n')
-            chosen, ver = clang.find_aosp_clang(tc, preferred="clang-r510928", rom_dir=rom)
-            self.assertEqual(chosen.name, "clang-r596125")
-            self.assertIn("clang-r596125", ver)
+            chosen, ver = clang.find_aosp_clang(tc, preferred="clang-r614150", rom_dir=rom)
+            self.assertEqual(chosen.name, "clang-r614150")
+            self.assertIn("clang-r614150", ver)
+            chosen_rom, _ = clang.find_aosp_clang(tc, preferred="", rom_dir=rom)
+            self.assertEqual(chosen_rom.name, "clang-r596125")
 
     def test_find_aosp_clang_uses_cache_when_rom_absent(self):
         with tempfile.TemporaryDirectory() as td:

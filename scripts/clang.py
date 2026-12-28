@@ -41,12 +41,12 @@ def find_aosp_clang(
         b = d / "bin" / "clang"
         return b.is_file() and os.access(b, os.X_OK)
 
-    target_tag = rom_clang_version(rom_dir) or preferred
+    target_tag = preferred or rom_clang_version(rom_dir)
     chosen: Path | None = None
     if _ok(toolchain_dir):
         chosen = toolchain_dir
     elif toolchain_dir.is_dir():
-        for tag in (target_tag, preferred):
+        for tag in (preferred, rom_clang_version(rom_dir)):
             if tag and _ok(toolchain_dir / tag):
                 chosen = toolchain_dir / tag
                 break
