@@ -1,6 +1,14 @@
 cmake_minimum_required(VERSION 3.20)
 project(marble_kernel_builds LANGUAGES NONE)
 
+if(NOT Python3_EXECUTABLE)
+  foreach(_venv "${CMAKE_CURRENT_SOURCE_DIR}/.venv/bin/python" "${CMAKE_CURRENT_SOURCE_DIR}/../.venv/bin/python")
+    if(EXISTS "${_venv}")
+      set(Python3_EXECUTABLE "${_venv}" CACHE FILEPATH "Python3 interpreter" FORCE)
+      break()
+    endif()
+  endforeach()
+endif()
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
 
 set(SCRIPTS_DIR "${CMAKE_CURRENT_SOURCE_DIR}/scripts")
