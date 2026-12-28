@@ -1,0 +1,31 @@
+{
+  "version": 3,
+  "configurePresets": [
+    {
+      "name": "marble",
+      "binaryDir": "${sourceDir}/Build/cmake"
+    }
+  ],
+  "buildPresets": [
+    {
+      "name": "ksu",
+      "configurePreset": "marble",
+      "targets": ["ksu"]
+    },
+    {
+      "name": "noksu",
+      "configurePreset": "marble",
+      "targets": ["noksu"]
+    },
+    {
+      "name": "check",
+      "configurePreset": "marble",
+      "targets": ["check"]
+    },
+    {
+      "name": "notify",
+      "configurePreset": "marble",
+      "targets": ["notify"]
+    }
+  ]
+}

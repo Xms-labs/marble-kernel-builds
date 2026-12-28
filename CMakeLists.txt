@@ -1,0 +1,51 @@
+cmake_minimum_required(VERSION 3.20)
+project(marble_kernel_builds LANGUAGES NONE)
+
+find_package(Python3 REQUIRED COMPONENTS Interpreter)
+
+set(SCRIPTS_DIR "${CMAKE_CURRENT_SOURCE_DIR}/scripts")
+set(KERNEL_NAME "" CACHE STRING "Override LOCALVERSION suffix")
+option(FETCH "Fetch latest kernel commits before building" OFF)
+option(NO_NOTIFY "Disable Telegram notifications" OFF)
+
+set(COMMON_ARGS "")
+if(KERNEL_NAME)
+  list(APPEND COMMON_ARGS --name "${KERNEL_NAME}")
+endif()
+if(FETCH)
+  list(APPEND COMMON_ARGS --fetch)
+endif()
+if(NO_NOTIFY)
+  list(APPEND COMMON_ARGS --no-notify)
+endif()
+
+add_custom_target(ksu
+  COMMAND "${Python3_EXECUTABLE}" "${SCRIPTS_DIR}/cli.py" ${COMMON_ARGS}
+  WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+  USES_TERMINAL
+)
+
+add_custom_target(noksu
+  COMMAND "${Python3_EXECUTABLE}" "${SCRIPTS_DIR}/cli.py" --no-ksu ${COMMON_ARGS}
+  WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+  USES_TERMINAL
+)
+
+add_custom_target(notify
+  COMMAND "${Python3_EXECUTABLE}" "${SCRIPTS_DIR}/cli.py" --test-notify
+  WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+  USES_TERMINAL
+)
+
+add_custom_target(check
+  COMMAND "${Python3_EXECUTABLE}" -m unittest discover -s tests -v
+  WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+  USES_TERMINAL
+)
+
+enable_testing()
+add_test(
+  NAME unit_tests
+  COMMAND "${Python3_EXECUTABLE}" -m unittest discover -s tests -v
+  WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+)
