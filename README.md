@@ -15,6 +15,7 @@ cmake --build --preset notify   # sample Telethon rich card
 Options:
 ```bash
 cmake --preset marble -DFETCH=ON                      # fetch latest kernel commits
+cmake --preset marble -DJOBS=16                       # custom make -j (default: auto)
 cmake --preset marble -DKERNEL_NAME=eriprjkt-xms -DNO_NOTIFY=ON
 ```
 

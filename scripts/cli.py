@@ -30,7 +30,9 @@ def _write_progress(path: Path, data: dict[str, Any]) -> None:
 
 def run_build(cfg: dict[str, Any], *, ksu: bool = True, fetch: bool = False,
               skip_pack: bool = False, no_notify: bool = False,
-              kernel_name: str | None = None) -> int:
+              kernel_name: str | None = None, jobs: int | None = None) -> int:
+    if jobs:
+        cfg["jobs"] = jobs
     started = datetime.now(timezone.utc)
     ws = Path(cfg["workspace"])
     out_dir = Path(cfg["out"])
@@ -219,6 +221,7 @@ def parser() -> argparse.ArgumentParser:
     p.add_argument("--skip-pack", action="store_true", help="Skip AnyKernel3 zip")
     p.add_argument("--no-notify", action="store_true", help="Disable Telegram notifications")
     p.add_argument("--name", default=None, help="Override kernel_name / LOCALVERSION suffix")
+    p.add_argument("-j", "--jobs", type=int, default=None, help="Override parallel make jobs (default: auto)")
     p.add_argument("--test-notify", action="store_true", help="Send a sample Bot API card")
     return p
 
@@ -235,6 +238,7 @@ def main(argv: list[str] | None = None) -> int:
         skip_pack=args.skip_pack,
         no_notify=args.no_notify,
         kernel_name=args.name,
+        jobs=args.jobs,
     )
 
 

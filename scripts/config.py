@@ -27,7 +27,7 @@ def detect_jobs() -> int:
                 break
     except OSError:
         pass
-    return max(1, min(cpu, int(mem_gb // 2) or 1, 32))
+    return max(1, min(cpu, int(mem_gb // 2) or 1))
 
 
 def sample_sysinfo() -> dict[str, str]:

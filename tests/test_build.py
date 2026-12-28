@@ -134,10 +134,11 @@ class BuildTests(unittest.TestCase):
         self.assertIn("Last commits", html_out)
         self.assertIn("KernelSU-Next + SuSFS", html_out)
 
-        args = cli.parser().parse_args(["--no-ksu", "--fetch", "--name", "eriprjkt-xms"])
+        args = cli.parser().parse_args(["--no-ksu", "--fetch", "--name", "eriprjkt-xms", "-j", "16"])
         self.assertTrue(args.no_ksu)
         self.assertTrue(args.fetch)
         self.assertEqual(args.name, "eriprjkt-xms")
+        self.assertEqual(args.jobs, 16)
 
 
 if __name__ == "__main__":
