@@ -3,6 +3,21 @@
   "kernel_name": "eriprjkt-xms",
   "localversion": "-{kernel_name}",
   "rom_dir": "${HOME}/pos",
+  "rom_lunch": "custom_marble-cp4a-user",
+  "image_targets": [
+    "bootimage",
+    "vendorbootimage",
+    "vendordlkmimage",
+    "systemdlkmimage",
+    "dtboimage"
+  ],
+  "image_files": [
+    "boot.img",
+    "vendor_boot.img",
+    "vendor_dlkm.img",
+    "system_dlkm.img",
+    "dtbo.img"
+  ],
   "clang_version": "clang-r614150",
   "clang_url": "https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86/+archive/f2a51799e/clang-r614150.tar.gz",
   "clang_cache": "${ROOT}/Build/toolchain",

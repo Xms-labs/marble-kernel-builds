@@ -18,6 +18,16 @@
       "targets": ["noksu"]
     },
     {
+      "name": "images-ksu",
+      "configurePreset": "marble",
+      "targets": ["images-ksu"]
+    },
+    {
+      "name": "images",
+      "configurePreset": "marble",
+      "targets": ["images"]
+    },
+    {
       "name": "check",
       "configurePreset": "marble",
       "targets": ["check"]

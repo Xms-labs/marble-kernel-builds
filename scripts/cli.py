@@ -189,6 +189,170 @@ def run_build(cfg: dict[str, Any], *, ksu: bool = True, fetch: bool = False,
             return 1
 
 
+def _find_config_fragment(kernel_src: Path, cfg: dict[str, Any]) -> Path:
+    cfg_dir = kernel_src / "arch" / "arm64" / "configs"
+    for rel in reversed(cfg.get("configs", [])):
+        p = cfg_dir / rel
+        if p.exists():
+            return p
+        if rel.endswith("addon.config"):
+            fb = cfg_dir / cfg.get("fallback_extra_config", "vendor/extra.config")
+            if fb.exists():
+                return fb
+    raise RuntimeError(f"config fragment not found under {cfg_dir}")
+
+
+def run_images_build(cfg: dict[str, Any], *, ksu: bool = True, fetch: bool = False,
+                     no_notify: bool = False, jobs: int | None = None,
+                     branch: str | None = None) -> int:
+    if jobs:
+        cfg["jobs"] = jobs
+    started = datetime.now(timezone.utc)
+    device = cfg.get("device", "marble")
+    rom_dir = Path(cfg.get("rom_dir") or "")
+    if not (rom_dir / "build" / "envsetup.sh").exists():
+        print(f"ERROR: ROM tree not found at {rom_dir}", file=sys.stderr)
+        return 1
+
+    vendor_kroot = rom_dir / "kernel" / "platform" / "kernel-6.6" / "vendor" / "xiaomi"
+    rom_kernel = vendor_kroot / "marble-kernel"
+    out_dir = Path(cfg["out"])
+    img_out = out_dir / "images"
+    zip_dir = out_dir / "zip"
+    log_path = out_dir / "logs" / "images.log"
+    progress_path = out_dir / "progress.json"
+    log_path.parent.mkdir(parents=True, exist_ok=True)
+    img_out.mkdir(parents=True, exist_ok=True)
+    zip_dir.mkdir(parents=True, exist_ok=True)
+
+    lunch_target = cfg.get("rom_lunch", f"custom_{device}-cp4a-user")
+    targets = cfg.get("image_targets", [
+        "bootimage", "vendorbootimage", "vendordlkmimage", "systemdlkmimage", "dtboimage",
+    ])
+    image_files = cfg.get("image_files", [
+        "boot.img", "vendor_boot.img", "vendor_dlkm.img", "system_dlkm.img", "dtbo.img",
+    ])
+    root_variant = "KernelSU-Next + SuSFS" if ksu else "None"
+    buttons = list(cfg.get("links", {}).items())[:2]
+    notifier = telegram.shared() if not no_notify else None
+    meta: dict[str, str] = {"Mode": "Partition Images", "Root": root_variant}
+    total = 4
+
+    def update(phase: str, step: int, kind: str = "start", details: str = "") -> None:
+        pct = round(step / total * 100, 1)
+        print(f"[{step}/{total}] {phase}" + (f" — {details}" if details and kind != "failure" else ""), flush=True)
+        _write_progress(progress_path, {
+            "phase": phase, "running": kind == "start",
+            "done": step, "total": total, "percent": pct,
+            "error": details if kind == "failure" else "",
+        })
+        if notifier and notifier.enabled:
+            elapsed = int((datetime.now(timezone.utc) - started).total_seconds())
+            card = telegram.card_html(
+                kind, phase, elapsed, details, started,
+                percent=pct, done=step, total=total,
+                summary={**config.sample_sysinfo(), **meta},
+                commits=kernel.last_commit(rom_kernel),
+                device=device,
+            )
+            if notifier.message_id is None:
+                notifier.send_now(card, buttons)
+            else:
+                notifier.edit_now(card, buttons)
+
+    update("queued", 0)
+    ksu_patched = False
+    with log_path.open("w") as log:
+        try:
+            update("sync kernel repos", 1)
+            if fetch or branch:
+                for repo_name in ("marble-kernel", "marble-modules"):
+                    rpath = vendor_kroot / repo_name
+                    if not (rpath / ".git").exists():
+                        continue
+                    if branch:
+                        kernel.run_cmd(["git", "-C", str(rpath), "fetch", "xms", branch],
+                                       log_file=log, check=False)
+                        kernel.run_cmd(["git", "-C", str(rpath), "checkout", "-B", branch, f"xms/{branch}"],
+                                       log_file=log)
+                    elif fetch:
+                        kernel.run_cmd(["git", "-C", str(rpath), "pull", "--ff-only"],
+                                       log_file=log, check=False)
+
+            kver = kernel.parse_kernel_version(rom_kernel / "Makefile")
+            meta["Kernel"] = f"{kver}-{cfg.get('kernel_name', 'eriprjkt-xms')}"
+
+            update("ksu + susfs" if ksu else "skip ksu", 2)
+            if ksu:
+                frag = _find_config_fragment(rom_kernel, cfg)
+                ksu_mod.apply_ksu_susfs(rom_kernel, cfg.get("ksu", {}), frag, log)
+                ksu_patched = True
+
+            update("build images", 3, details=" ".join(targets))
+            build_cmd = (
+                f"source build/envsetup.sh && lunch {lunch_target} && "
+                f"m -j{cfg['jobs']} {' '.join(targets)}"
+            )
+            kernel.run_cmd(["bash", "-c", build_cmd], cwd=rom_dir, log_file=log)
+
+            prod_out = rom_dir / "out" / "target" / "product" / device
+            stamp = started.strftime("%Y%m%d-%H%M")
+            suffix = "KSUN" if ksu else "NoKSU"
+            zip_path = zip_dir / f"MarbleImages-{kver}-{stamp}-{suffix}.zip"
+            md5_lines: list[str] = []
+            with zipfile.ZipFile(zip_path, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+                for name in image_files:
+                    src = prod_out / name
+                    if not src.exists():
+                        raise RuntimeError(f"expected image not found: {src}")
+                    dst = img_out / name
+                    shutil.copy2(src, dst)
+                    digest = hashlib.md5(dst.read_bytes()).hexdigest()
+                    md5_lines.append(f"{digest}  {name}")
+                    zf.write(dst, arcname=name)
+                zf.writestr("MD5SUMS.txt", "\n".join(md5_lines) + "\n")
+
+            zip_md5 = hashlib.md5(zip_path.read_bytes()).hexdigest()
+            meta["Zip"] = zip_path.name
+            meta["Size"] = f"{zip_path.stat().st_size / 1048576:.1f} MiB"
+            meta["MD5"] = zip_md5
+            details = f"Zip: {zip_path.name}\nImages: {', '.join(image_files)}\nMD5: {zip_md5}"
+            print(f"images zip: {zip_path} (md5: {zip_md5})")
+            update("pack images", total, kind="complete", details=details)
+            if notifier and notifier.enabled:
+                elapsed = int((datetime.now(timezone.utc) - started).total_seconds())
+                card = telegram.card_html(
+                    "complete", "pack images", elapsed, details, started,
+                    percent=100.0, done=total, total=total,
+                    summary={**config.sample_sysinfo(), **meta},
+                    commits=kernel.last_commit(rom_kernel),
+                    device=device,
+                )
+                notifier.send_file_now(zip_path, card)
+            return 0
+        except Exception as exc:
+            log.write(f"\nFATAL: {exc}\n")
+            log.flush()
+            update("failed", 0, kind="failure", details=str(exc))
+            if notifier and notifier.enabled and log_path.exists():
+                elapsed = int((datetime.now(timezone.utc) - started).total_seconds())
+                card = telegram.card_html(
+                    "failure", "failed", elapsed, str(exc), started,
+                    summary={**config.sample_sysinfo(), **meta},
+                    commits=kernel.last_commit(rom_kernel),
+                    device=device,
+                )
+                notifier.send_file_now(log_path, card)
+            print(f"ERROR: {exc}", file=sys.stderr)
+            return 1
+        finally:
+            if ksu_patched:
+                kernel.run_cmd(["git", "-C", str(rom_kernel), "reset", "--hard", "HEAD"],
+                               log_file=log, check=False)
+                kernel.run_cmd(["git", "-C", str(rom_kernel), "clean", "-ffdx"],
+                               log_file=log, check=False)
+
+
 def test_notify(cfg: dict[str, Any]) -> int:
     n = telegram.shared()
     if not n.enabled:
@@ -222,6 +386,10 @@ def parser() -> argparse.ArgumentParser:
     p.add_argument("--no-notify", action="store_true", help="Disable Telegram notifications")
     p.add_argument("--name", default=None, help="Override kernel_name / LOCALVERSION suffix")
     p.add_argument("-j", "--jobs", type=int, default=None, help="Override parallel make jobs (default: auto)")
+    p.add_argument("--images", action="store_true",
+                   help="Build boot, vendor_boot, vendor_dlkm, system_dlkm, dtbo images via ROM tree")
+    p.add_argument("--branch", default=None,
+                   help="Checkout branch from xms remote for kernel/modules (with --images)")
     p.add_argument("--test-notify", action="store_true", help="Send a sample Bot API card")
     return p
 
@@ -231,6 +399,15 @@ def main(argv: list[str] | None = None) -> int:
     cfg = config.load_config(args.config)
     if args.test_notify:
         return test_notify(cfg)
+    if args.images:
+        return run_images_build(
+            cfg,
+            ksu=not args.no_ksu,
+            fetch=args.fetch,
+            no_notify=args.no_notify,
+            jobs=args.jobs,
+            branch=args.branch,
+        )
     return run_build(
         cfg,
         ksu=not args.no_ksu,

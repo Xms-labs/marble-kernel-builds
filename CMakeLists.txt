@@ -13,6 +13,7 @@ find_package(Python3 REQUIRED COMPONENTS Interpreter)
 
 set(SCRIPTS_DIR "${CMAKE_CURRENT_SOURCE_DIR}/scripts")
 set(KERNEL_NAME "" CACHE STRING "Override LOCALVERSION suffix")
+set(BRANCH "" CACHE STRING "Override kernel/modules git branch for images build")
 set(JOBS "" CACHE STRING "Override parallel make jobs (default: auto)")
 option(FETCH "Fetch latest kernel commits before building" OFF)
 option(NO_NOTIFY "Disable Telegram notifications" OFF)
@@ -20,6 +21,9 @@ option(NO_NOTIFY "Disable Telegram notifications" OFF)
 set(COMMON_ARGS "")
 if(KERNEL_NAME)
   list(APPEND COMMON_ARGS --name "${KERNEL_NAME}")
+endif()
+if(BRANCH)
+  list(APPEND COMMON_ARGS --branch "${BRANCH}")
 endif()
 if(JOBS)
   list(APPEND COMMON_ARGS --jobs "${JOBS}")
@@ -39,6 +43,18 @@ add_custom_target(ksu
 
 add_custom_target(noksu
   COMMAND "${Python3_EXECUTABLE}" "${SCRIPTS_DIR}/cli.py" --no-ksu ${COMMON_ARGS}
+  WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+  USES_TERMINAL
+)
+
+add_custom_target(images-ksu
+  COMMAND "${Python3_EXECUTABLE}" "${SCRIPTS_DIR}/cli.py" --images ${COMMON_ARGS}
+  WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+  USES_TERMINAL
+)
+
+add_custom_target(images
+  COMMAND "${Python3_EXECUTABLE}" "${SCRIPTS_DIR}/cli.py" --images --no-ksu ${COMMON_ARGS}
   WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
   USES_TERMINAL
 )
