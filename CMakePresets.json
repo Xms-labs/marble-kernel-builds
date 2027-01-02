@@ -28,6 +28,11 @@
       "targets": ["images"]
     },
     {
+      "name": "sync",
+      "configurePreset": "marble",
+      "targets": ["sync"]
+    },
+    {
       "name": "check",
       "configurePreset": "marble",
       "targets": ["check"]

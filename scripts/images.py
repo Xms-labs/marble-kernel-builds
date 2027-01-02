@@ -11,6 +11,74 @@ from typing import Any
 
 import kernel
 
+PLATFORM_REPOS = (
+    "{device}-kernel",
+    "{device}-modules",
+    "{device}-devicetrees",
+    "{device}-build",
+)
+
+
+def _pick_remote(repo_dir: Path) -> str:
+    proc = subprocess.run(
+        ["git", "-C", str(repo_dir), "remote"],
+        stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True,
+    )
+    remotes = [r.strip() for r in proc.stdout.splitlines() if r.strip()]
+    for pref in ("xms", "origin"):
+        if pref in remotes:
+            return pref
+    return remotes[0] if remotes else ""
+
+
+def _remote_has_branch(repo_dir: Path, remote: str, branch: str) -> bool:
+    proc = subprocess.run(
+        ["git", "-C", str(repo_dir), "ls-remote", "--heads", remote, branch],
+        stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True,
+    )
+    return proc.returncode == 0 and bool(proc.stdout.strip())
+
+
+def sync_platform_repos(
+    rom_dir: Path,
+    device: str,
+    *,
+    branch: str | None = None,
+    log_file: Any = None,
+    kernel_ver: str = "6.6",
+) -> dict[str, str]:
+    """Fetch & fast-forward all platform kernel/modules/dt/build repos."""
+    vendor_root = rom_dir / "kernel" / "platform" / f"kernel-{kernel_ver}" / "vendor" / "xiaomi"
+    synced: dict[str, str] = {}
+    for tmpl in PLATFORM_REPOS:
+        name = tmpl.format(device=device)
+        rpath = vendor_root / name
+        if not (rpath / ".git").exists():
+            continue
+        remote = _pick_remote(rpath)
+        if not remote:
+            continue
+        if branch and _remote_has_branch(rpath, remote, branch):
+            kernel.run_cmd(["git", "-C", str(rpath), "fetch", remote, branch],
+                           log_file=log_file)
+            kernel.run_cmd(["git", "-C", str(rpath), "checkout", "-B", branch, f"{remote}/{branch}"],
+                           log_file=log_file)
+        else:
+            kernel.run_cmd(["git", "-C", str(rpath), "fetch", remote],
+                           log_file=log_file, check=False)
+            kernel.run_cmd(["git", "-C", str(rpath), "pull", "--ff-only"],
+                           log_file=log_file, check=False)
+        head = subprocess.run(
+            ["git", "-C", str(rpath), "log", "-1", "--format=%h %s"],
+            stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True,
+        ).stdout.strip()
+        br = subprocess.run(
+            ["git", "-C", str(rpath), "rev-parse", "--abbrev-ref", "HEAD"],
+            stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True,
+        ).stdout.strip()
+        synced[name] = f"[{br}] {head}"
+    return synced
+
 
 def parse_misc_info(path: Path) -> dict[str, str]:
     info: dict[str, str] = {}

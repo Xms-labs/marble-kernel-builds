@@ -264,18 +264,7 @@ def run_images_build(cfg: dict[str, Any], *, ksu: bool = True, fetch: bool = Fal
         try:
             update("sync kernel repos", 1)
             if fetch or branch:
-                for repo_name in ("marble-kernel", "marble-modules"):
-                    rpath = vendor_kroot / repo_name
-                    if not (rpath / ".git").exists():
-                        continue
-                    if branch:
-                        kernel.run_cmd(["git", "-C", str(rpath), "fetch", "xms", branch],
-                                       log_file=log, check=False)
-                        kernel.run_cmd(["git", "-C", str(rpath), "checkout", "-B", branch, f"xms/{branch}"],
-                                       log_file=log)
-                    elif fetch:
-                        kernel.run_cmd(["git", "-C", str(rpath), "pull", "--ff-only"],
-                                       log_file=log, check=False)
+                images_mod.sync_platform_repos(rom_dir, device, branch=branch, log_file=log)
 
             kver = kernel.parse_kernel_version(rom_kernel / "Makefile")
             meta["Kernel"] = f"{kver}-{cfg.get('kernel_name', 'eriprjkt-xms')}"
@@ -347,6 +336,27 @@ def run_images_build(cfg: dict[str, Any], *, ksu: bool = True, fetch: bool = Fal
                                log_file=log, check=False)
 
 
+def run_sync(cfg: dict[str, Any], *, branch: str | None = None) -> int:
+    device = cfg.get("device", "marble")
+    rom_dir = Path(cfg.get("rom_dir") or "")
+    synced = images_mod.sync_platform_repos(rom_dir, device, branch=branch)
+    ws_kernel = Path(cfg["workspace"]) / f"{device}-kernel"
+    if (ws_kernel / ".git").exists():
+        kernel.sync_kernel(
+            ws_kernel,
+            cfg["kernel_repo"]["url"],
+            branch or cfg["kernel_repo"]["branch"],
+            fetch=True,
+        )
+        synced[f"ws/{device}-kernel"] = "synced"
+    if not synced:
+        print(f"ERROR: no kernel repos found under {rom_dir}", file=sys.stderr)
+        return 1
+    for name, summary in synced.items():
+        print(f"  {name}: {summary}")
+    return 0
+
+
 def test_notify(cfg: dict[str, Any]) -> int:
     n = telegram.shared()
     if not n.enabled:
@@ -381,9 +391,11 @@ def parser() -> argparse.ArgumentParser:
     p.add_argument("--name", default=None, help="Override kernel_name / LOCALVERSION suffix")
     p.add_argument("-j", "--jobs", type=int, default=None, help="Override parallel make jobs (default: auto)")
     p.add_argument("--images", action="store_true",
-                   help="Build boot, vendor_boot, vendor_dlkm, system_dlkm, dtbo images via ROM tree")
+                   help="Build boot, vendor_boot, vendor_dlkm, system_dlkm, dtbo images via Kleaf (no m/Soong)")
+    p.add_argument("--sync", action="store_true",
+                   help="Sync kernel, modules, devicetrees, and build repos without building")
     p.add_argument("--branch", default=None,
-                   help="Checkout branch from xms remote for kernel/modules (with --images)")
+                   help="Checkout branch from remote for kernel/modules (with --images or --sync)")
     p.add_argument("--test-notify", action="store_true", help="Send a sample Bot API card")
     return p
 
@@ -393,6 +405,8 @@ def main(argv: list[str] | None = None) -> int:
     cfg = config.load_config(args.config)
     if args.test_notify:
         return test_notify(cfg)
+    if args.sync:
+        return run_sync(cfg, branch=args.branch)
     if args.images:
         return run_images_build(
             cfg,

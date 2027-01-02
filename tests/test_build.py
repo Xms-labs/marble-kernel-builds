@@ -142,6 +142,9 @@ class BuildTests(unittest.TestCase):
         self.assertTrue(args.fetch)
         self.assertEqual(args.name, "eriprjkt-xms")
         self.assertEqual(args.jobs, 16)
+        sync_args = cli.parser().parse_args(["--sync", "--branch", "touch-display-fixes"])
+        self.assertTrue(sync_args.sync)
+        self.assertEqual(sync_args.branch, "touch-display-fixes")
 
     def test_images_helpers_parse_rewrite_and_replace(self):
         with tempfile.TemporaryDirectory() as td:

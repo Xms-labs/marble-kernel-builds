@@ -59,6 +59,12 @@ add_custom_target(images
   USES_TERMINAL
 )
 
+add_custom_target(sync
+  COMMAND "${Python3_EXECUTABLE}" "${SCRIPTS_DIR}/cli.py" --sync ${COMMON_ARGS}
+  WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+  USES_TERMINAL
+)
+
 add_custom_target(notify
   COMMAND "${Python3_EXECUTABLE}" "${SCRIPTS_DIR}/cli.py" --test-notify
   WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
