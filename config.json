@@ -3,14 +3,6 @@
   "kernel_name": "eriprjkt-xms",
   "localversion": "-{kernel_name}",
   "rom_dir": "${HOME}/pos",
-  "rom_lunch": "custom_marble-cp4a-user",
-  "image_targets": [
-    "bootimage",
-    "vendorbootimage",
-    "vendordlkmimage",
-    "systemdlkmimage",
-    "dtboimage"
-  ],
   "image_files": [
     "boot.img",
     "vendor_boot.img",

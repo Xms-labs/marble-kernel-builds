@@ -15,6 +15,7 @@ from typing import Any
 
 import clang
 import config
+import images as images_mod
 import kernel
 import ksu as ksu_mod
 import pack
@@ -210,14 +211,15 @@ def run_images_build(cfg: dict[str, Any], *, ksu: bool = True, fetch: bool = Fal
     started = datetime.now(timezone.utc)
     device = cfg.get("device", "marble")
     rom_dir = Path(cfg.get("rom_dir") or "")
-    if not (rom_dir / "build" / "envsetup.sh").exists():
-        print(f"ERROR: ROM tree not found at {rom_dir}", file=sys.stderr)
-        return 1
-
     vendor_kroot = rom_dir / "kernel" / "platform" / "kernel-6.6" / "vendor" / "xiaomi"
     rom_kernel = vendor_kroot / "marble-kernel"
+    if not (rom_kernel / "Makefile").exists():
+        print(f"ERROR: ROM kernel tree not found at {rom_kernel}", file=sys.stderr)
+        return 1
+
     out_dir = Path(cfg["out"])
     img_out = out_dir / "images"
+    img_work = out_dir / "images_work"
     zip_dir = out_dir / "zip"
     log_path = out_dir / "logs" / "images.log"
     progress_path = out_dir / "progress.json"
@@ -225,17 +227,13 @@ def run_images_build(cfg: dict[str, Any], *, ksu: bool = True, fetch: bool = Fal
     img_out.mkdir(parents=True, exist_ok=True)
     zip_dir.mkdir(parents=True, exist_ok=True)
 
-    lunch_target = cfg.get("rom_lunch", f"custom_{device}-cp4a-user")
-    targets = cfg.get("image_targets", [
-        "bootimage", "vendorbootimage", "vendordlkmimage", "systemdlkmimage", "dtboimage",
-    ])
     image_files = cfg.get("image_files", [
         "boot.img", "vendor_boot.img", "vendor_dlkm.img", "system_dlkm.img", "dtbo.img",
     ])
     root_variant = "KernelSU-Next + SuSFS" if ksu else "None"
     buttons = list(cfg.get("links", {}).items())[:2]
     notifier = telegram.shared() if not no_notify else None
-    meta: dict[str, str] = {"Mode": "Partition Images", "Root": root_variant}
+    meta: dict[str, str] = {"Mode": "Standalone Partition Images (Kleaf)", "Root": root_variant}
     total = 4
 
     def update(phase: str, step: int, kind: str = "start", details: str = "") -> None:
@@ -288,25 +286,21 @@ def run_images_build(cfg: dict[str, Any], *, ksu: bool = True, fetch: bool = Fal
                 ksu_mod.apply_ksu_susfs(rom_kernel, cfg.get("ksu", {}), frag, log)
                 ksu_patched = True
 
-            update("build images", 3, details=" ".join(targets))
-            build_cmd = (
-                f"source build/envsetup.sh && lunch {lunch_target} && "
-                f"m -j{cfg['jobs']} {' '.join(targets)}"
+            update("build kleaf + images", 3, details=", ".join(image_files))
+            built = images_mod.build_all_images(
+                rom_dir, device, img_work, img_out, log,
             )
-            kernel.run_cmd(["bash", "-c", build_cmd], cwd=rom_dir, log_file=log)
+            built_map = {p.name: p for p in built}
 
-            prod_out = rom_dir / "out" / "target" / "product" / device
             stamp = started.strftime("%Y%m%d-%H%M")
             suffix = "KSUN" if ksu else "NoKSU"
             zip_path = zip_dir / f"MarbleImages-{kver}-{stamp}-{suffix}.zip"
             md5_lines: list[str] = []
             with zipfile.ZipFile(zip_path, "w", compression=zipfile.ZIP_DEFLATED) as zf:
                 for name in image_files:
-                    src = prod_out / name
-                    if not src.exists():
-                        raise RuntimeError(f"expected image not found: {src}")
-                    dst = img_out / name
-                    shutil.copy2(src, dst)
+                    dst = built_map.get(name, img_out / name)
+                    if not dst.exists():
+                        raise RuntimeError(f"expected image not found: {dst}")
                     digest = hashlib.md5(dst.read_bytes()).hexdigest()
                     md5_lines.append(f"{digest}  {name}")
                     zf.write(dst, arcname=name)

@@ -12,6 +12,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import clang
 import cli
 import config
+import images
 import ksu
 import pack
 import telegram
@@ -141,6 +142,36 @@ class BuildTests(unittest.TestCase):
         self.assertTrue(args.fetch)
         self.assertEqual(args.name, "eriprjkt-xms")
         self.assertEqual(args.jobs, 16)
+
+    def test_images_helpers_parse_rewrite_and_replace(self):
+        with tempfile.TemporaryDirectory() as td:
+            misc = Path(td) / "misc_info.txt"
+            misc.write_text("boot_size=0x0C000000\n# comment\navb_boot_add_hash_footer_args=--prop a:b\n")
+            parsed = images.parse_misc_info(misc)
+            self.assertEqual(images.parse_int_size(parsed["boot_size"]), 201326592)
+            self.assertEqual(parsed["avb_boot_add_hash_footer_args"], "--prop a:b")
+
+        dep = images.rewrite_modules_dep(
+            "vendor_dlkm/lib/modules/a.ko: vendor_dlkm/lib/modules/b.ko system_dlkm/lib/modules/c.ko\n"
+        )
+        self.assertEqual(
+            dep,
+            "/vendor_dlkm/lib/modules/a.ko: /vendor_dlkm/lib/modules/b.ko /system_dlkm/lib/modules/c.ko\n",
+        )
+
+        vboot_args = [
+            "--header_version", "4",
+            "--dtb", "/old/dtb",
+            "--ramdisk_type", "platform", "--ramdisk_name", "", "--vendor_ramdisk_fragment", "/old/vr0",
+            "--ramdisk_type", "dlkm", "--ramdisk_name", "dlkm", "--vendor_ramdisk_fragment", "/old/vr1",
+        ]
+        updated = images.replace_mkbootimg_args(
+            vboot_args, dtb_img=Path("/new/dtb.img"), dlkm_ramdisk=Path("/new/dlkm.cpio.lz4"),
+        )
+        self.assertEqual(updated[updated.index("--dtb") + 1], "/new/dtb.img")
+        self.assertIn("/old/vr0", updated)
+        self.assertIn("/new/dlkm.cpio.lz4", updated)
+        self.assertNotIn("/old/vr1", updated)
 
 
 if __name__ == "__main__":
